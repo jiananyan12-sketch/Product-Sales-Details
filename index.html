@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单汇总</title>
+    <!-- 引入 Bootstrap 5 + Font Awesome 6 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+        .wrapper {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        /* 主容器 */
+        .main-content {
+            flex: 1;
+            padding: 2rem 1.5rem;
+        }
+        /* 筛选栏 */
+        .filter-bar {
+            background: #fff;
+            border-radius: 16px;
+            padding: 1.2rem 1.5rem;
+            margin-bottom: 1.5rem;
+            border: 1px solid #e9edf4;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+        }
+        .filter-bar .form-control, .filter-bar .form-select {
+            border-radius: 10px;
+            border-color: #dce2ec;
+            font-size: 0.9rem;
+        }
+        .filter-bar .btn {
+            border-radius: 10px;
+            padding: 0.45rem 1.2rem;
+            font-weight: 500;
+        }
+        .btn-export {
+            background: #eef3f9;
+            border-color: #dce2ec;
+            color: #1e2f41;
+        }
+        .btn-export:hover {
+            background: #e2eaf3;
+            border-color: #c8d2e0;
+        }
+        /* 表格 */
+        .table-wrap {
+            background: #fff;
+            border-radius: 16px;
+            padding: 0 0 0.5rem 0;
+            border: 1px solid #e9edf4;
+            overflow-x: auto;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+        }
+        .table-wrap .table {
+            margin-bottom: 0;
+            font-size: 0.85rem;
+        }
+        .table-wrap .table thead th {
+            background: #f8fafd;
+            color: #1e2f41;
+            font-weight: 600;
+            border-bottom: 2px solid #e5eaf0;
+            padding: 0.9rem 0.6rem;
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .table-wrap .table td {
+            padding: 0.75rem 0.6rem;
+            vertical-align: middle;
+            border-bottom: 1px solid #edf1f7;
+        }
+        .table-wrap .table tbody tr:hover {
+            background-color: #f9fcff;
+        }
+        .text-muted-light { color: #8a99aa; }
+        .profit-positive { color: #0b6e4f; font-weight: 600; }
+        .profit-negative { color: #b13e3e; font-weight: 600; }
+        .profit-zero { color: #6b7a8f; }
+        .pagination-wrap {
+            background: #fff;
+            border-top: 1px solid #edf1f7;
+            padding: 0.9rem 1.2rem;
+            border-radius: 0 0 16px 16px;
+        }
+        .pagination-wrap .page-link {
+            border: none;
+            color: #1e2f41;
+            border-radius: 8px;
+            margin: 0 2px;
+            font-weight: 500;
+        }
+        .pagination-wrap .page-link:hover {
+            background: #eef3f9;
+        }
+        .pagination-wrap .page-item.active .page-link {
+            background: #0a2540;
+            color: #fff;
+        }
+        .page-size-select {
+            width: 80px;
+            display: inline-block;
+        }
+        .jump-input {
+            width: 70px;
+        }
+        @media (max-width: 768px) {
+            .filter-bar .row > div { margin-bottom: 0.6rem; }
+            .pagination-wrap {
+                flex-direction: column;
+                gap: 0.8rem;
+                align-items: flex-start !important;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <div class="main-content">
+        <div class="container-fluid px-0">
+            <!-- 筛选栏 -->
+            <div class="filter-bar">
+                <div class="row align-items-end g-2">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold text-secondary" style="font-size:0.8rem;"><i class="far fa-calendar-alt me-1"></i>下单时间</label>
+                        <div class="d-flex gap-2">
+                            <input type="date" class="form-control" value="2026-06-01" style="flex:1;">
+                            <span class="align-self-center text-muted">至</span>
+                            <input type="date" class="form-control" value="2026-06-24" style="flex:1;">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold text-secondary" style="font-size:0.8rem;">下单方式</label>
+                        <select class="form-select" id="sourceFilter">
+                            <option value="all">全部</option>
+                            <option value="offline">门店</option>
+                            <option value="online">小程序</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5 d-flex gap-2">
+                        <button class="btn btn-primary flex-fill" onclick="applyFilter()"><i class="fas fa-search me-1"></i>查询</button>
+                        <button class="btn btn-export" onclick="exportData()"><i class="fas fa-file-export me-1"></i>导出</button>
+                        <button class="btn btn-outline-secondary" onclick="resetFilter()"><i class="fas fa-undo-alt"></i></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 订单列表 14列 -->
+            <div class="table-wrap">
+                <table class="table table-hover" id="reconciliationTable">
+                    <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>下单类型</th>
+                            <th>订单号</th>
+                            <th>商品名称</th>
+                            <th>商品单位</th>
+                            <th>进价</th>
+                            <th>销售价格</th>
+                            <th>数量</th>
+                            <th>优惠类型</th>
+                            <th>优惠金额</th>
+                            <th>支付金额</th>
+                            <th>销售利润</th>
+                            <th>支付类型</th>
+                            <th>下单时间</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- JS动态渲染 -->
+                    </tbody>
+                </table>
+                <!-- 分页区域：新增每页条数、页面跳转 -->
+                <div class="pagination-wrap d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div class="text-muted small">
+                        共 <strong id="totalCount">0</strong> 条记录
+                        <span class="ms-2">每页展示</span>
+                        <select class="form-select form-select-sm page-size-select" id="pageSize">
+                            <option value="10">10</option>
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                        <span class="ms-2">条</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <nav>
+                            <ul class="pagination pagination-sm mb-0" id="pagination">
+                                <li class="page-item disabled"><a class="page-link" href="#">«</a></li>
+                                <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                                <li class="page-item"><a class="page-link" href="#">2</a></li>
+                                <li class="page-item"><a class="page-link" href="#">3</a></li>
+                                <li class="page-item"><a class="page-link" href="#">4</a></li>
+                                <li class="page-item"><a class="page-link" href="#">»</a></li>
+                            </ul>
+                        </nav>
+                        <!-- 页面跳转 -->
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="small">跳至</span>
+                            <input type="number" class="form-control form-control-sm jump-input" id="jumpPage" min="1" value="1">
+                            <span class="small">页</span>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="jumpToPage()">确定</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // 分页全局变量
+    let pageSize = 10;
+    let currentPage = 1;
+    let totalPage = 1;
+
+    // 生成订单号 CRD+19位数字
+    const generateOrderId = (seed) => {
+        return 'CRD' + String(seed).padStart(19, '0');
+    };
+    const baseSeed = 1519629492782366721;
+
+    // 模拟数据
+    const mockData = [
+        {
+            seq: 1,
+            source: 'online',
+            orderId: generateOrderId(baseSeed),
+            goodsName: '精品苹果',
+            unit: '斤',
+            purchasePrice: 3.20,
+            salePrice: 5.99,
+            num: 5,
+            discount: 0.85,
+            activity: '首店价',
+            discountAmount: 4.49,
+            payAmount: 25.46,
+            profit: 9.46,
+            payType: '微信',
+            tradeTime: '2026-06-24 08:32:15'
+        },
+        {
+            seq: 2,
+            source: 'offline',
+            orderId: generateOrderId(baseSeed + 1),
+            goodsName: '瓶装洗衣液',
+            unit: '瓶',
+            purchasePrice: 18.50,
+            salePrice: 32.90,
+            num: 2,
+            discount: 0.90,
+            activity: '团购',
+            discountAmount: 6.58,
+            payAmount: 59.22,
+            profit: 22.22,
+            payType: '现金',
+            tradeTime: '2026-06-24 09:15:42'
+        },
+        {
+            seq: 3,
+            source: 'online',
+            orderId: generateOrderId(baseSeed + 2),
+            goodsName: '休闲零食礼包',
+            unit: '包',
+            purchasePrice: 26.00,
+            salePrice: 49.90,
+            num: 1,
+            discount: 0.80,
+            activity: '首店价',
+            discountAmount: 9.98,
+            payAmount: 39.92,
+            profit: 13.92,
+            payType: '支付宝',
+            tradeTime: '2026-06-24 10:05:11'
+        },
+        {
+            seq: 4,
+            source: 'offline',
+            orderId: generateOrderId(baseSeed + 3),
+            goodsName: '礼盒茶叶',
+            unit: '盒',
+            purchasePrice: 128.00,
+            salePrice: 199.00,
+            num: 1,
+            discount: 1.00,
+            activity: '无',
+            discountAmount: 0.00,
+            payAmount: 199.00,
+            profit: 71.00,
+            payType: '微信',
+            tradeTime: '2026-06-24 14:22:36'
+        },
+        {
+            seq: 5,
+            source: 'online',
+            orderId: generateOrderId(baseSeed + 4),
+            goodsName: '新鲜橙子',
+            unit: '斤',
+            purchasePrice: 2.80,
+            salePrice: 4.99,
+            num: 10,
+            discount: 0.75,
+            activity: '团购',
+            discountAmount: 12.48,
+            payAmount: 37.42,
+            profit: 9.42,
+            payType: '其他',
+            tradeTime: '2026-06-24 16:48:09'
+        },
+        {
+            seq: 6,
+            source: 'offline',
+            orderId: generateOrderId(baseSeed + 5),
+            goodsName: '矿泉水整箱',
+            unit: '包',
+            purchasePrice: 12.00,
+            salePrice: 19.90,
+            num: 3,
+            discount: 0.95,
+            activity: '首店价',
+            discountAmount: 2.99,
+            payAmount: 56.71,
+            profit: 20.71,
+            payType: '现金',
+            tradeTime: '2026-06-24 17:10:22'
+        },
+        {
+            seq: 7,
+            source: 'online',
+            orderId: generateOrderId(baseSeed + 6),
+            goodsName: '坚果礼盒',
+            unit: '盒',
+            purchasePrice: 65.00,
+            salePrice: 119.00,
+            num: 2,
+            discount: 0.88,
+            activity: '团购',
+            discountAmount: 28.56,
+            payAmount: 199.44,
+            profit: 69.44,
+            payType: '支付宝',
+            tradeTime: '2026-06-24 19:03:55'
+        },
+        {
+            seq: 8,
+            source: 'offline',
+            orderId: generateOrderId(baseSeed + 7),
+            goodsName: '草莓',
+            unit: '斤',
+            purchasePrice: 10.50,
+            salePrice: 18.90,
+            num: 2,
+            discount: 1.00,
+            activity: '无',
+            discountAmount: 0.00,
+            payAmount: 37.80,
+            profit: 16.80,
+            payType: '微信',
+            tradeTime: '2026-06-24 20:12:47'
+        },
+        {
+            seq: 9,
+            source: 'online',
+            orderId: generateOrderId(baseSeed + 8),
+            goodsName: '食用油5L',
+            unit: '瓶',
+            purchasePrice: 42.00,
+            salePrice: 69.90,
+            num: 1,
+            discount: 0.92,
+            activity: '首店价',
+            discountAmount: 5.59,
+            payAmount: 64.31,
+            profit: 22.31,
+            payType: '其他',
+            tradeTime: '2026-06-24 21:05:18'
+        },
+        {
+            seq: 10,
+            source: 'offline',
+            orderId: generateOrderId(baseSeed + 9),
+            goodsName: '糖果组合装',
+            unit: '包',
+            purchasePrice: 9.80,
+            salePrice: 16.90,
+            num: 4,
+            discount: 0.82,
+            activity: '团购',
+            discountAmount: 12.17,
+            payAmount: 55.43,
+            profit: 16.23,
+            payType: '现金',
+            tradeTime: '2026-06-24 21:44:33'
+        }
+    ];
+
+    let currentData = [...mockData];
+
+    // 分页切割数据
+    function getPageData() {
+        const start = (currentPage - 1) * pageSize;
+        const end = start + pageSize;
+        return currentData.slice(start, end);
+    }
+
+    // 渲染表格
+    function renderTable() {
+        const tbody = document.getElementById('tableBody');
+        const pageList = getPageData();
+        totalPage = Math.ceil(currentData.length / pageSize);
+        document.getElementById('totalCount').textContent = currentData.length;
+
+        if (!pageList || pageList.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="14" class="text-center text-muted py-4">暂无订单记录</td></tr>`;
+            return;
+        }
+        let html = '';
+        pageList.forEach(item => {
+            // 下单类型文字转换
+            const sourceText = item.source === 'online' ? '小程序' : '门店';
+            // 优惠类型：无优惠显示"-"，有则只展示活动名称
+            let discountTypeText = item.activity === '无' ? '-' : item.activity;
+            // 优惠金额：0则显示"-"，否则展示金额
+            let discountAmtText = item.discountAmount <= 0 ? '-' : `¥${item.discountAmount.toFixed(2)}`;
+            // 利润正负样式
+            const profitClass = item.profit > 0 ? 'profit-positive' : (item.profit < 0 ? 'profit-negative' : 'profit-zero');
+            const profitText = item.profit > 0 ? `+${item.profit.toFixed(2)}` : item.profit.toFixed(2);
+
+            html += `
+                <tr>
+                    <td>${item.seq}</td>
+                    <td>${sourceText}</td>
+                    <td><span class="fw-semibold">${item.orderId}</span></td>
+                    <td>${item.goodsName}</td>
+                    <td>${item.unit}</td>
+                    <td>¥${item.purchasePrice.toFixed(2)}</td>
+                    <td>¥${item.salePrice.toFixed(2)}</td>
+                    <td>${item.num}</td>
+                    <td>${discountTypeText}</td>
+                    <td>${discountAmtText}</td>
+                    <td>¥${item.payAmount.toFixed(2)}</td>
+                    <td class="${profitClass}">¥${profitText}</td>
+                    <td>${item.payType}</td>
+                    <td>${item.tradeTime}</td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+        document.getElementById('jumpPage').value = currentPage;
+    }
+
+    // 跳转页面
+    function jumpToPage() {
+        const val = parseInt(document.getElementById('jumpPage').value);
+        if (isNaN(val) || val < 1 || val > totalPage) {
+            alert(`请输入1~${totalPage}之间的页码`);
+            document.getElementById('jumpPage').value = currentPage;
+            return;
+        }
+        currentPage = val;
+        renderTable();
+    }
+
+    // 查询筛选：仅过滤下单类型
+    function applyFilter() {
+        const sourceVal = document.getElementById('sourceFilter').value;
+        currentData = mockData.filter(item => {
+            if (sourceVal === 'all') return true;
+            return item.source === sourceVal;
+        });
+        currentPage = 1;
+        renderTable();
+    }
+
+    // 重置筛选
+    function resetFilter() {
+        document.getElementById('sourceFilter').value = 'all';
+        currentData = [...mockData];
+        currentPage = 1;
+        renderTable();
+    }
+
+    // 导出模拟弹窗
+    function exportData() {
+        alert('导出已触发，将导出当前筛选后全部订单数据');
+    }
+
+    // 每页条数切换
+    document.getElementById('pageSize').addEventListener('change', function () {
+        pageSize = Number(this.value);
+        currentPage = 1;
+        renderTable();
+    });
+
+    // 初始化渲染
+    renderTable();
+</script>
+</body>
+</html>
